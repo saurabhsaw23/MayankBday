@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAYANK — Portrait in Dots</title>
+
+  <!-- Fonts: Inter for sleek UI & Anton for giant MAYANK typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 for the 78,000-dot WebGL Portrait -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- External Portrait Assets Loader (window.__PORTRAIT_ASSETS__) -->
+  <script src="assets.js" onerror="console.warn('assets.js not found; using procedural fallback portraits.')"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+    }
+
+    /* WebGL 78,000-Dot Canvas */
+    #webgl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      display: block;
+    }
+
+    /* Persona Stage Layering */
+    #persona-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 10;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+
+    #persona-stage.active {
+      opacity: 1;
+    }
+
+    /* Pitch-black backdrop behind persona elements */
+    #persona-bg {
+      position: absolute;
+      inset: 0;
+      background-color: #000000;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.55s ease;
+    }
+
+    #persona-stage.active #persona-bg {
+      opacity: 1;
+    }
+
+    /* Giant MAYANK Typography Backdrop */
+    #mayank-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 11;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    #mayank-text {
+      font-family: 'Anton', Impact, sans-serif;
+      font-size: clamp(8rem, 23vw, 24rem);
+      line-height: 0.85;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      transform: translateY(-2%);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      transition: filter 0.6s ease, opacity 0.6s ease;
+      opacity: 0.96;
+    }
+
+    /* Dual-Layer Rising Light-Particle Canvases */
+    #particles-back {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    /* Halftone-Revealed Portrait Canvas (Cutout over MAYANK & Back Particles) */
+    #portrait-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 13;
+      pointer-events: none;
+    }
+
+    /* Foreground Bokeh Motes (~25% of particles for cinematic depth) */
+    #particles-front {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 14;
+      pointer-events: none;
+    }
+
+    /* UI Controls Layer */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding-bottom: clamp(1rem, 3vh, 2rem);
+      padding-left: 1rem;
+      padding-right: 1rem;
+    }
+
+    /* Back to Dots Pill */
+    #back-to-dots {
+      pointer-events: auto;
+      background: rgba(20, 20, 24, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 0.5rem 1.1rem;
+      border-radius: 9999px;
+      margin-bottom: 0.75rem;
+      cursor: pointer;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    #back-to-dots.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    #back-to-dots:hover {
+      background: rgba(36, 36, 44, 0.88);
+      border-color: rgba(255, 255, 255, 0.3);
+      color: #ffffff;
+    }
+
+    /* Bottom Glass Dock */
+    .glass-dock {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.45rem;
+      border-radius: 9999px;
+      background: rgba(16, 16, 20, 0.74);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65);
+      max-width: 100%;
+    }
+
+    /* Persona Button */
+    .persona-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.55rem 1rem;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.86);
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      text-align: left;
+    }
+
+    .persona-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    .persona-btn.active {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: var(--accent-color, #ffffff);
+      box-shadow: 0 0 18px var(--accent-glow, rgba(255, 255, 255, 0.25));
+      color: #ffffff;
+    }
+
+    .persona-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    .persona-labels {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .persona-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .persona-sub {
+      font-size: 0.58rem;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.55);
+      margin-top: 2px;
+    }
+
+    .persona-btn.active .persona-sub {
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    /* In-Button Audio Controls (Play/Pause + Equalizer) */
+    .audio-controls {
+      display: none;
+      align-items: center;
+      gap: 0.45rem;
+      margin-left: 0.35rem;
+      padding-left: 0.55rem;
+      border-left: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .persona-btn.active .audio-controls {
+      display: flex;
+    }
+
+    .play-pause-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: none;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .play-pause-btn:hover {
+      background: rgba(255, 255, 255, 0.26);
+      transform: scale(1.08);
+    }
+
+    /* Animated 3-Bar Equalizer */
+    .eq-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+      width: 12px;
+    }
+
+    .eq-bar {
+      width: 2.5px;
+      border-radius: 2px;
+      background-color: var(--accent-color, #ffffff);
+      height: 3px;
+      transition: height 0.2s ease;
+    }
+
+    .eq-bars.playing .eq-bar:nth-child(1) {
+      animation: eqBounce 0.65s ease-in-out infinite alternate;
+    }
+    .eq-bars.playing .eq-bar:nth-child(2) {
+      animation: eqBounce 0.48s ease-in-out 0.15s infinite alternate;
+    }
+    .eq-bars.playing .eq-bar:nth-child(3) {
+      animation: eqBounce 0.78s ease-in-out 0.08s infinite alternate;
+    }
+
+    @keyframes eqBounce {
+      0%   { height: 3px; }
+      100% { height: 12px; }
+    }
+
+    /* Mobile Responsive Adjustments */
+    @media (max-width: 640px) {
+      .glass-dock {
+        border-radius: 1.5rem;
+        gap: 0.35rem;
+        padding: 0.4rem;
+      }
+      .persona-btn {
+        padding: 0.45rem 0.75rem;
+      }
+      .persona-title {
+        font-size: 0.65rem;
+      }
+      .persona-sub {
+        font-size: 0.52rem;
+      }
+    }
+
+    /* Subtle Audio Toast Fallback */
+    #audio-toast {
+      position: fixed;
+      top: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      z-index: 40;
+      padding: 0.45rem 1rem;
+      border-radius: 9999px;
+      background: rgba(18, 18, 22, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    #audio-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. Three.js 78,000-Dot WebGL Portrait Canvas -->
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- Subtle Audio Fallback Toast -->
+  <div id="audio-toast" role="status" aria-live="polite"></div>
+
+  <!-- 2. Persona Stage (Backdrop + MAYANK Text + Back Particles + Halftone Portrait + Front Bokeh) -->
+  <div id="persona-stage" aria-hidden="true">
+    <div id="persona-bg"></div>
+
+    <div id="mayank-backdrop">
+      <div id="mayank-text">MAYANK</div>
+    </div>
+
+    <!-- ~75% of glowing rising light particles behind Mayank's cutout portrait -->
+    <canvas id="particles-back"></canvas>
+
+    <!-- Cutout Portrait + Top-to-Bottom Halftone Reveal & Persona-to-Persona Sweep -->
+    <canvas id="portrait-canvas"></canvas>
+
+    <!-- ~25% of smaller, softer bokeh motes floating gently in front for cinematic depth -->
+    <canvas id="particles-front"></canvas>
+  </div>
+
+  <!-- 3. Bottom Glass Dock & Back to Dots UI -->
+  <div id="ui-layer">
+    <button id="back-to-dots" type="button" aria-label="Back to Dots">
+      &larr; BACK TO DOTS
+    </button>
+
+    <nav class="glass-dock" aria-label="Persona Selector">
+      <!-- KING (Lover) -->
+      <button
+        class="persona-btn"
+        data-persona="king"
+        style="--accent-color: #ff2e5b; --accent-glow: rgba(255, 23, 68, 0.45);"
+        type="button"
+      >
+        <span class="persona-dot" style="background: #ff2e5b; color: #ff2e5b;"></span>
+        <span class="persona-labels">
+          <span class="persona-title">KING</span>
+          <span class="persona-sub">LOVER</span>
+        </span>
+        <span class="audio-controls">
+          <span class="play-pause-btn" role="button" tabindex="0" aria-label="Play or Pause King track">
+            <svg class="icon-pause" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <rect x="2" y="1.5" width="3" height="9" rx="1"></rect>
+              <rect x="7" y="1.5" width="3" height="9" rx="1"></rect>
+            </svg>
+            <svg class="icon-play hidden" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <path d="M3 1.5L10.5 6L3 10.5V1.5Z"></path>
+            </svg>
+          </span>
+          <span class="eq-bars playing">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </span>
+        </span>
+      </button>
+
+      <!-- BADSHAH (Businessman) -->
+      <button
+        class="persona-btn"
+        data-persona="badshah"
+        style="--accent-color: #ffd54f; --accent-glow: rgba(255, 202, 40, 0.45);"
+        type="button"
+      >
+        <span class="persona-dot" style="background: #ffd54f; color: #ffd54f;"></span>
+        <span class="persona-labels">
+          <span class="persona-title">BADSHAH</span>
+          <span class="persona-sub">BUSINESSMAN</span>
+        </span>
+        <span class="audio-controls">
+          <span class="play-pause-btn" role="button" tabindex="0" aria-label="Play or Pause Badshah track">
+            <svg class="icon-pause" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <rect x="2" y="1.5" width="3" height="9" rx="1"></rect>
+              <rect x="7" y="1.5" width="3" height="9" rx="1"></rect>
+            </svg>
+            <svg class="icon-play hidden" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <path d="M3 1.5L10.5 6L3 10.5V1.5Z"></path>
+            </svg>
+          </span>
+          <span class="eq-bars playing">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </span>
+        </span>
+      </button>
+
+      <!-- DELULU (Dreamer) -->
+      <button
+        class="persona-btn"
+        data-persona="delulu"
+        style="--accent-color: #60a5fa; --accent-glow: rgba(56, 189, 248, 0.45);"
+        type="button"
+      >
+        <span class="persona-dot" style="background: #8b5cf6; color: #8b5cf6;"></span>
+        <span class="persona-labels">
+          <span class="persona-title">DELULU</span>
+          <span class="persona-sub">DREAMER</span>
+        </span>
+        <span class="audio-controls">
+          <span class="play-pause-btn" role="button" tabindex="0" aria-label="Play or Pause Delulu track">
+            <svg class="icon-pause" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <rect x="2" y="1.5" width="3" height="9" rx="1"></rect>
+              <rect x="7" y="1.5" width="3" height="9" rx="1"></rect>
+            </svg>
+            <svg class="icon-play hidden" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <path d="M3 1.5L10.5 6L3 10.5V1.5Z"></path>
+            </svg>
+          </span>
+          <span class="eq-bars playing">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </span>
+        </span>
+      </button>
+
+      <!-- BADLA-V (Evolution) -->
+      <button
+        class="persona-btn"
+        data-persona="badla-v"
+        style="--accent-color: #ff7b00; --accent-glow: rgba(255, 109, 0, 0.45);"
+        type="button"
+      >
+        <span class="persona-dot" style="background: #ff7b00; color: #ff7b00;"></span>
+        <span class="persona-labels">
+          <span class="persona-title">BADLA-V</span>
+          <span class="persona-sub">EVOLUTION</span>
+        </span>
+        <span class="audio-controls">
+          <span class="play-pause-btn" role="button" tabindex="0" aria-label="Play or Pause Badla-V track">
+            <svg class="icon-pause" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <rect x="2" y="1.5" width="3" height="9" rx="1"></rect>
+              <rect x="7" y="1.5" width="3" height="9" rx="1"></rect>
+            </svg>
+            <svg class="icon-play hidden" width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <path d="M3 1.5L10.5 6L3 10.5V1.5Z"></path>
+            </svg>
+          </span>
+          <span class="eq-bars playing">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </span>
+        </span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. PERSONA CONFIGURATIONS (Typography, Audio, & Particle Palettes)
+       ========================================================================= */
+    const PERSONA_CONFIG = {
+      king: {
+        name: 'KING',
+        audio: 'king.mp3',
+        textGradient: 'linear-gradient(180deg, #ff5c82 0%, #f43f5e 48%, #9f1239 100%)',
+        particles: {
+          // Cherry red glowing light dots (#ff2a5f, #ff6b8b, #ff9eb5)
+          colors: [
+            [255, 42, 95],   // #ff2a5f
+            [255, 107, 139], // #ff6b8b
+            [255, 158, 181]  // #ff9eb5
+          ],
+          core: [255, 236, 242],
+          speedMin: 26,
+          speedMax: 58,
+          swayAmp: 22,
+          swayFreq: 0.75,
+          twinkleSpeed: 2.0,
+          flicker: 0.12
+        }
+      },
+      badshah: {
+        name: 'BADSHAH',
+        audio: 'badshah.mp3',
+        textGradient: 'linear-gradient(180deg, #fff1a8 0%, #f5d061 52%, #a67c2e 100%)',
+        particles: {
+          // Champagne gold / warm yellow light dots (#ffd166, #f5b82e, #fff0b3)
+          colors: [
+            [255, 209, 102], // #ffd166
+            [245, 184, 46],  // #f5b82e
+            [255, 240, 179]  // #fff0b3
+          ],
+          core: [255, 252, 232],
+          speedMin: 34,
+          speedMax: 66,
+          swayAmp: 10,
+          swayFreq: 0.55,
+          twinkleSpeed: 2.6,
+          flicker: 0.08
+        }
+      },
+      delulu: {
+        name: 'DELULU',
+        audio: 'delulu.mp3',
+        textGradient: 'linear-gradient(180deg, #7dd3fc 0%, #60a5fa 48%, #4338ca 100%)',
+        particles: {
+          // Luminous sky/cosmic blue light dots (#4db8ff, #6e85ff, #b8e3ff)
+          colors: [
+            [77, 184, 255],  // #4db8ff
+            [110, 133, 255], // #6e85ff
+            [184, 227, 255]  // #b8e3ff
+          ],
+          core: [232, 247, 255],
+          speedMin: 20,
+          speedMax: 48,
+          swayAmp: 30,
+          swayFreq: 0.65,
+          twinkleSpeed: 3.4,
+          flicker: 0.15
+        }
+      },
+      'badla-v': {
+        name: 'BADLA-V',
+        audio: 'badla-v.mp3',
+        textGradient: 'linear-gradient(180deg, #ff8c24 0%, #f9571e 50%, #9a2406 100%)',
+        particles: {
+          // Fiery ember orange light dots (#ff6a1a, #ff9436, #ffd0a1)
+          colors: [
+            [255, 106, 26],  // #ff6a1a
+            [255, 148, 54],  // #ff9436
+            [255, 208, 161]  // #ffd0a1
+          ],
+          core: [255, 244, 224],
+          speedMin: 52,
+          speedMax: 108,
+          swayAmp: 24,
+          swayFreq: 1.4,
+          twinkleSpeed: 4.5,
+          flicker: 0.38
+        }
+      }
+    };
+
+    /* =========================================================================
+       2. CONFLICT-FREE AUDIO FADE MANAGER + SUBTLE TOAST FALLBACK
+       ========================================================================= */
+    const audioToastEl = document.getElementById('audio-toast');
+    let toastTimer = null;
+
+    function showAudioToast(msg) {
+      if (!audioToastEl) return;
+      audioToastEl.textContent = msg;
+      audioToastEl.classList.add('visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        audioToastEl.classList.remove('visible');
+      }, 2800);
+    }
+
+    class AudioFadeManager {
+      constructor() {
+        this.tracks = {};
+        this.missingTracks = {};
+        this.activeKey = null;
+        this.isPaused = false;
+        this.targetVolume = 0.72;
+        this.fadeDuration = 700; // ms
+        this.fadeRaf = null;
+        this.volumes = {};
+
+        Object.keys(PERSONA_CONFIG).forEach((key) => {
+          const audio = new Audio(PERSONA_CONFIG[key].audio);
+          audio.loop = true;
+          audio.preload = 'auto';
+          audio.volume = 0;
+          audio.addEventListener('error', () => {
+            this.missingTracks[key] = true;
+          });
+          this.tracks[key] = audio;
+          this.volumes[key] = 0;
+        });
+      }
+
+      playPersona(key) {
+        this.activeKey = key;
+        this.isPaused = false;
+
+        if (this.missingTracks[key]) {
+          showAudioToast(`Audio track "${PERSONA_CONFIG[key].audio}" not found in folder`);
+        } else {
+          const targetAudio = this.tracks[key];
+          if (targetAudio) {
+            targetAudio.play().catch(() => {
+              showAudioToast(`Tap play or place "${PERSONA_CONFIG[key].audio}" beside this HTML`);
+            });
+          }
+        }
+        this._startFadeLoop();
+      }
+
+      togglePause() {
+        if (!this.activeKey) return false;
+        this.isPaused = !this.isPaused;
+
+        const activeAudio = this.tracks[this.activeKey];
+        if (activeAudio) {
+          if (this.isPaused) {
+            activeAudio.pause();
+          } else {
+            activeAudio.play().catch(() => {});
+          }
+        }
+        return !this.isPaused;
+      }
+
+      stopAll() {
+        this.activeKey = null;
+        this.isPaused = false;
+        this._startFadeLoop();
+      }
+
+      _startFadeLoop() {
+        if (this.fadeRaf) cancelAnimationFrame(this.fadeRaf);
+        let lastTime = performance.now();
+
+        const step = (now) => {
+          const dt = Math.min((now - lastTime) / this.fadeDuration, 0.1);
+          lastTime = now;
+          let stillFading = false;
+
+          Object.keys(this.tracks).forEach((key) => {
+            const audio = this.tracks[key];
+            const desired = (key === this.activeKey && !this.isPaused) ? this.targetVolume : 0;
+            const current = this.volumes[key];
+
+            if (Math.abs(current - desired) > 0.005) {
+              const next = current + Math.sign(desired - current) * Math.min(Math.abs(desired - current), dt * this.targetVolume * 1.4);
+              this.volumes[key] = Math.max(0, Math.min(1, next));
+              try {
+                audio.volume = this.volumes[key];
+              } catch (e) {}
+              stillFading = true;
+            } else {
+              this.volumes[key] = desired;
+              try {
+                audio.volume = desired;
+              } catch (e) {}
+              if (desired === 0 && !audio.paused) {
+                audio.pause();
+              }
+            }
+          });
+
+          if (stillFading) {
+            this.fadeRaf = requestAnimationFrame(step);
+          } else {
+            this.fadeRaf = null;
+          }
+        };
+
+        this.fadeRaf = requestAnimationFrame(step);
+      }
+    }
+
+    /* =========================================================================
+       3. ASSET LOADER: PRE-KEYED RGBA ALPHA SUPPORT + CLAY BUST LOADER
+       ========================================================================= */
+    const processedPortraits = {}; // key -> HTMLCanvasElement (RGBA cutout)
+    let clayFrontImage = null;
+    let claySideImage = null;
+
+    function getAssetSrc(key) {
+      const store = window.__PORTRAIT_ASSETS__ || {};
+      if (key === 'badla-v') {
+        return store['badla-v'] || store['badlav'] || store['badla_v'] || null;
+      }
+      return store[key] || null;
+    }
+
+    /**
+     * Prepares a persona portrait for rendering.
+     * - If the image already has pre-keyed RGBA transparency (detected via
+     *   window.__PORTRAIT_ASSETS__.hasPrekeyedAlpha or any of the 4 corner pixels
+     *   having alpha < 20), we COMPLETELY SKIP dark-background keying so black
+     *   clothing (like BADSHAH's black turtleneck & neck) stays 100% solid.
+     * - Only if the image is opaque (all 4 corners alpha >= 240), apply a
+     *   conservative border-only flood-fill (luma < 10) as a fallback.
+     */
+    function processPersonaPortrait(img) {
+      const w = img.naturalWidth || 1344;
+      const h = img.naturalHeight || 756;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const store = window.__PORTRAIT_ASSETS__ || {};
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+
+      // Inspect the 4 corner pixels to check for native RGBA transparency
+      const cornerIndices = [
+        0,
+        (w - 1) * 4,
+        ((h - 1) * w) * 4,
+        ((h - 1) * w + (w - 1)) * 4
+      ];
+      const hasTransparentCorner = cornerIndices.some((p) => data[p + 3] < 20);
+      const allCornersOpaque = cornerIndices.every((p) => data[p + 3] >= 240);
+
+      // Native pre-keyed RGBA image -> return directly without any dark keying
+      if (store.hasPrekeyedAlpha || hasTransparentCorner || !allCornersOpaque) {
+        return off;
+      }
+
+      // Conservative fallback for opaque external images: border-only flood-fill (luma < 10)
+      const visited = new Uint8Array(w * h);
+      const isBg = new Uint8Array(w * h);
+      const isPitchBlack = (idx) => {
+        const p = idx * 4;
+        const luma = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+        return luma < 10;
+      };
+
+      const queue = new Int32Array(w * h);
+      let head = 0;
+      let tail = 0;
+
+      const pushIfBg = (x, y) => {
+        const idx = y * w + x;
+        if (!visited[idx] && isPitchBlack(idx)) {
+          visited[idx] = 1;
+          isBg[idx] = 1;
+          queue[tail++] = idx;
+        }
+      };
+
+      for (let x = 0; x < w; x++) {
+        pushIfBg(x, 0);
+        pushIfBg(x, h - 1);
+      }
+      for (let y = 0; y < h; y++) {
+        pushIfBg(0, y);
+        pushIfBg(w - 1, y);
+      }
+
+      while (head < tail) {
+        const idx = queue[head++];
+        const x = idx % w;
+        const y = (idx - x) / w;
+        if (x > 0) pushIfBg(x - 1, y);
+        if (x < w - 1) pushIfBg(x + 1, y);
+        if (y > 0) pushIfBg(x, y - 1);
+        if (y < h - 1) pushIfBg(x, y + 1);
+      }
+
+      for (let idx = 0; idx < w * h; idx++) {
+        if (isBg[idx]) {
+          data[idx * 4 + 3] = 0;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return off;
+    }
+
+    /**
+     * Procedural fallback silhouette if assets.js is not present in the directory
+     */
+    function createFallbackPortrait(accentHex) {
+      const w = 1344;
+      const h = 756;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext('2d');
+
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 40, w * 0.5, h * 0.52, 420);
+      grad.addColorStop(0, '#3a3a44');
+      grad.addColorStop(0.65, '#1c1c22');
+      grad.addColorStop(1, '#09090c');
+
+      ctx.fillStyle = grad;
+      // Head
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.38, 125, 160, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Shoulders
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.92, 330, 260, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Subtle rim highlight
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.38, 125, 160, 0, -Math.PI * 0.85, -Math.PI * 0.15);
+      ctx.stroke();
+
+      return off;
+    }
+
+    function loadAllPortraits() {
+      const keys = ['king', 'badshah', 'delulu', 'badla-v'];
+      const promises = keys.map((key) => {
+        return new Promise((resolve) => {
+          const src = getAssetSrc(key);
+          if (!src) {
+            processedPortraits[key] = createFallbackPortrait(
+              key === 'king' ? '#ff2a5f' :
+              key === 'badshah' ? '#ffd166' :
+              key === 'delulu' ? '#4db8ff' : '#ff6a1a'
+            );
+            resolve();
+            return;
+          }
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            processedPortraits[key] = processPersonaPortrait(img);
+            resolve();
+          };
+          img.onerror = () => {
+            processedPortraits[key] = createFallbackPortrait('#888888');
+            resolve();
+          };
+          img.src = src;
+        });
+      });
+
+      // Strictly load clayFront & claySide for the 3D mystery dot sculpture (NO spoilers!)
+      const clayFrontSrc = getAssetSrc('clayFront');
+      if (clayFrontSrc) {
+        promises.push(new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            clayFrontImage = img;
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = clayFrontSrc;
+        }));
+      }
+
+      const claySideSrc = getAssetSrc('claySide');
+      if (claySideSrc) {
+        promises.push(new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            claySideImage = img;
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = claySideSrc;
+        }));
+      }
+
+      return Promise.all(promises);
+    }
+
+    /* =========================================================================
+       4. THREE.JS 78,000-DOT FACELESS CLAY BUST SCULPTURE WITH MOUSE-FLOW SHADER
+       ========================================================================= */
+    class WebGLDotPortrait {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.dotCount = 78000;
+        this.mouse = new THREE.Vector2(9999, 9999);
+        this.smoothMouse = new THREE.Vector2(9999, 9999);
+        this.mouseVelocity = new THREE.Vector2(0, 0);
+        this.ndcMouse = new THREE.Vector2(0, 0);
+        this.smoothTilt = new THREE.Vector2(0, 0);
+        this.paused = false;
+
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setClearColor(0x000000, 1);
+
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+        this.camera.position.z = 520;
+
+        this.clock = new THREE.Clock();
+        this.points = null;
+
+        this._bindEvents();
+      }
+
+      /**
+       * Removes pure white background (luma > 238 / low-saturation border flood-fill)
+       * from clayFront / claySide and returns { width, height, pixels, isBg }.
+       */
+      _extractClayMask(img, sampleW) {
+        const aspect = (img.naturalHeight || 864) / (img.naturalWidth || 1152);
+        const sampleH = Math.round(sampleW * aspect);
+        const off = document.createElement('canvas');
+        off.width = sampleW;
+        off.height = sampleH;
+        const ctx = off.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, sampleW, sampleH);
+        ctx.drawImage(img, 0, 0, sampleW, sampleH);
+
+        const pixels = ctx.getImageData(0, 0, sampleW, sampleH).data;
+        const total = sampleW * sampleH;
+        const visited = new Uint8Array(total);
+        const isBg = new Uint8Array(total);
+
+        const isNearWhite = (idx) => {
+          const p = idx * 4;
+          const r = pixels[p];
+          const g = pixels[p + 1];
+          const b = pixels[p + 2];
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          return luma > 238 || (luma > 224 && sat < 14);
+        };
+
+        const queue = new Int32Array(total);
+        let head = 0;
+        let tail = 0;
+
+        const pushIfWhite = (x, y) => {
+          const idx = y * sampleW + x;
+          if (!visited[idx] && isNearWhite(idx)) {
+            visited[idx] = 1;
+            isBg[idx] = 1;
+            queue[tail++] = idx;
+          }
+        };
+
+        for (let x = 0; x < sampleW; x++) {
+          pushIfWhite(x, 0);
+          pushIfWhite(x, sampleH - 1);
+        }
+        for (let y = 0; y < sampleH; y++) {
+          pushIfWhite(0, y);
+          pushIfWhite(sampleW - 1, y);
+        }
+
+        while (head < tail) {
+          const idx = queue[head++];
+          const x = idx % sampleW;
+          const y = (idx - x) / sampleW;
+          if (x > 0) pushIfWhite(x - 1, y);
+          if (x < sampleW - 1) pushIfWhite(x + 1, y);
+          if (y > 0) pushIfWhite(x, y - 1);
+          if (y < sampleH - 1) pushIfWhite(x, y + 1);
+        }
+
+        return { sampleW, sampleH, pixels, isBg };
+      }
+
+      /**
+       * Builds the 78,000-dot 3D faceless clay bust strictly from clayFront & claySide.
+       */
+      buildFromClay(frontImg, sideImg) {
+        const sampleW = 360;
+        let sampleH = Math.round(sampleW * (864 / 1152));
+        let pixels = null;
+        let isBg = null;
+
+        if (frontImg) {
+          const extracted = this._extractClayMask(frontImg, sampleW);
+          sampleH = extracted.sampleH;
+          pixels = extracted.pixels;
+          isBg = extracted.isBg;
+        } else {
+          // Procedural fallback if assets.js is missing
+          const off = document.createElement('canvas');
+          off.width = sampleW;
+          off.height = sampleH;
+          const ctx = off.getContext('2d', { willReadFrequently: true });
+          const fallback = createFallbackPortrait('#ffd166');
+          ctx.drawImage(fallback, 0, 0, sampleW, sampleH);
+          pixels = ctx.getImageData(0, 0, sampleW, sampleH).data;
+          isBg = new Uint8Array(sampleW * sampleH);
+          for (let i = 0; i < sampleW * sampleH; i++) {
+            const p = i * 4;
+            if (pixels[p] + pixels[p + 1] + pixels[p + 2] < 24) isBg[i] = 1;
+          }
+        }
+
+        // Compute horizontal bust bounds per row from clayFront for 3D cylindrical curvature
+        const rowMinX = new Int16Array(sampleH).fill(sampleW);
+        const rowMaxX = new Int16Array(sampleH).fill(0);
+        for (let y = 0; y < sampleH; y++) {
+          for (let x = 0; x < sampleW; x++) {
+            if (!isBg[y * sampleW + x]) {
+              if (x < rowMinX[y]) rowMinX[y] = x;
+              if (x > rowMaxX[y]) rowMaxX[y] = x;
+            }
+          }
+        }
+
+        // Compute horizontal profile depth per row from claySide (if available)
+        const sideDepthProfile = new Float32Array(sampleH).fill(0.55);
+        if (sideImg) {
+          const sideExt = this._extractClayMask(sideImg, sampleW);
+          for (let y = 0; y < sampleH; y++) {
+            const sy = Math.min(sideExt.sampleH - 1, Math.floor((y / sampleH) * sideExt.sampleH));
+            let sMin = sideExt.sampleW;
+            let sMax = 0;
+            for (let x = 0; x < sideExt.sampleW; x++) {
+              if (!sideExt.isBg[sy * sideExt.sampleW + x]) {
+                if (x < sMin) sMin = x;
+                if (x > sMax) sMax = x;
+              }
+            }
+            if (sMax > sMin) {
+              sideDepthProfile[y] = Math.min(1.0, (sMax - sMin) / (sideExt.sampleW * 0.55));
+            }
+          }
+        }
+
+        const positions = new Float32Array(this.dotCount * 3);
+        const colors = new Float32Array(this.dotCount * 3);
+        const sizes = new Float32Array(this.dotCount);
+        const seeds = new Float32Array(this.dotCount);
+
+        const scaleX = 480;
+        const scaleY = scaleX * (sampleH / sampleW);
+
+        // Weighted importance sampling strictly across the clay bust silhouette
+        let placed = 0;
+        let attempts = 0;
+        const maxAttempts = this.dotCount * 30;
+
+        while (placed < this.dotCount && attempts < maxAttempts) {
+          attempts++;
+          const rx = Math.random();
+          const ry = Math.random();
+          const px = Math.floor(rx * sampleW);
+          const py = Math.floor(ry * sampleH);
+          const idx = py * sampleW + px;
+
+          // Strictly skip white background pixels
+          if (isBg[idx]) continue;
+
+          const p = idx * 4;
+          const r = pixels[p] / 255;
+          const g = pixels[p + 1] / 255;
+          const b = pixels[p + 2] / 255;
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          // Estimate local sculptural edge/gradient to accentuate hair waves, glasses, lapels & turtleneck ribs
+          let edge = 0;
+          if (px > 1 && px < sampleW - 2 && py > 1 && py < sampleH - 2) {
+            const lLeft = pixels[(idx - 1) * 4] / 255;
+            const lRight = pixels[(idx + 1) * 4] / 255;
+            const lUp = pixels[(idx - sampleW) * 4] / 255;
+            const lDown = pixels[(idx + sampleW) * 4] / 255;
+            edge = Math.min(1.0, (Math.abs(lLeft - lRight) + Math.abs(lUp - lDown)) * 3.5);
+          }
+
+          // Sample denser on sculptural highlights and feature contours
+          const prob = Math.min(1.0, 0.22 + luma * 0.65 + edge * 0.55);
+          if (Math.random() < prob) {
+            const i3 = placed * 3;
+
+            // 3D Z-depth from horizontal bust curvature + claySide profile + sculptural shading
+            const minX = rowMinX[py];
+            const maxX = rowMaxX[py];
+            const span = Math.max(1, maxX - minX);
+            const normX = ((px - minX) / span) * 2 - 1; // -1 to 1 across row
+            const cylZ = Math.sqrt(Math.max(0, 1 - normX * normX));
+            const sideZ = sideDepthProfile[py];
+            const zDepth = (cylZ * sideZ * 78) + (luma - 0.45) * 32 + edge * 10 - 24;
+
+            positions[i3]     = (rx - 0.5) * scaleX + (Math.random() - 0.5) * 1.1;
+            positions[i3 + 1] = (0.5 - ry) * scaleY + (Math.random() - 0.5) * 1.1;
+            positions[i3 + 2] = zDepth;
+
+            // Glowing silver-white with subtle champagne-gold highlights on sculpted ridges
+            const bright = 0.28 + luma * 0.68 + edge * 0.24;
+            const goldMix = Math.min(1.0, edge * 0.45 + (luma > 0.72 ? 0.3 : 0.08));
+            colors[i3]     = Math.min(1.0, bright * (0.94 + goldMix * 0.08));
+            colors[i3 + 1] = Math.min(1.0, bright * (0.92 + goldMix * 0.02));
+            colors[i3 + 2] = Math.min(1.0, bright * (0.96 - goldMix * 0.22));
+
+            sizes[placed] = 1.2 + luma * 1.6 + edge * 1.1;
+            seeds[placed] = Math.random() * 6.2831;
+            placed++;
+          }
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions.subarray(0, placed * 3), 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors.subarray(0, placed * 3), 3));
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes.subarray(0, placed), 1));
+        geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds.subarray(0, placed), 1));
+
+        const material = new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+            uMouse: { value: new THREE.Vector2(9999, 9999) },
+            uVelocity: { value: new THREE.Vector2(0, 0) },
+            uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+          },
+          vertexShader: `
+            attribute float aSize;
+            attribute float aSeed;
+            varying vec3 vColor;
+            varying float vDisturb;
+            uniform float uTime;
+            uniform vec2 uMouse;
+            uniform vec2 uVelocity;
+            uniform float uPixelRatio;
+
+            void main() {
+              vColor = color;
+              vDisturb = 0.0;
+              vec3 pos = position;
+
+              // Subtle ambient breathing
+              pos.x += sin(uTime * 0.7 + aSeed) * 0.55;
+              pos.y += cos(uTime * 0.6 + aSeed * 1.3) * 0.55;
+
+              // Fluid mouse-flow displacement, swirl & champagne-gold shimmer
+              vec2 diff = pos.xy - uMouse;
+              float dist = length(diff);
+              float radius = 84.0;
+              if (dist < radius) {
+                float force = pow(1.0 - dist / radius, 2.0);
+                vec2 dir = normalize(diff + vec2(0.0001));
+                vec2 swirl = vec2(-dir.y, dir.x);
+                pos.xy += dir * force * 24.0;
+                pos.xy += swirl * force * 9.0;
+                pos.xy += uVelocity * force * 20.0;
+                pos.z  += force * 28.0;
+                vDisturb = force;
+              }
+
+              vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+              gl_PointSize = (aSize + vDisturb * 1.2) * uPixelRatio * (420.0 / -mvPosition.z);
+              gl_Position = projectionMatrix * mvPosition;
+            }
+          `,
+          fragmentShader: `
+            varying vec3 vColor;
+            varying float vDisturb;
+            void main() {
+              float d = length(gl_PointCoord - vec2(0.5));
+              if (d > 0.5) discard;
+              float alpha = smoothstep(0.5, 0.12, d);
+              // Champagne-gold shimmer on cursor-disturbed dots
+              vec3 goldShimmer = vec3(1.0, 0.84, 0.45);
+              vec3 finalColor = mix(vColor, goldShimmer, clamp(vDisturb * 0.85, 0.0, 0.85));
+              gl_FragColor = vec4(finalColor, alpha);
+            }
+          `,
+          transparent: true,
+          depthWrite: false,
+          vertexColors: true
+        });
+
+        if (this.points) {
+          this.scene.remove(this.points);
+          this.points.geometry.dispose();
+          this.points.material.dispose();
+        }
+
+        this.points = new THREE.Points(geometry, material);
+        this.scene.add(this.points);
+      }
+
+      _bindEvents() {
+        const updateMouse = (clientX, clientY) => {
+          const ndcX = (clientX / window.innerWidth) * 2 - 1;
+          const ndcY = -(clientY / window.innerHeight) * 2 + 1;
+          this.ndcMouse.set(ndcX, ndcY);
+          const vFov = (this.camera.fov * Math.PI) / 180;
+          const height = 2 * Math.tan(vFov / 2) * this.camera.position.z;
+          const width = height * this.camera.aspect;
+          this.mouse.set(ndcX * (width / 2), ndcY * (height / 2));
+        };
+
+        window.addEventListener('mousemove', (e) => updateMouse(e.clientX, e.clientY));
+        window.addEventListener('touchmove', (e) => {
+          if (e.touches.length > 0) updateMouse(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('mouseleave', () => {
+          this.mouse.set(9999, 9999);
+          this.ndcMouse.set(0, 0);
+        });
+
+        window.addEventListener('resize', () => {
+          this.camera.aspect = window.innerWidth / window.innerHeight;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+          if (this.points) {
+            this.points.material.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 2);
+          }
+        });
+      }
+
+      render() {
+        if (this.paused || !this.points) return;
+        const elapsed = this.clock.getElapsedTime();
+
+        const prevX = this.smoothMouse.x;
+        const prevY = this.smoothMouse.y;
+        this.smoothMouse.lerp(this.mouse, 0.14);
+        this.mouseVelocity.set(
+          Math.max(-3, Math.min(3, (this.smoothMouse.x - prevX) * 0.12)),
+          Math.max(-3, Math.min(3, (this.smoothMouse.y - prevY) * 0.12))
+        );
+
+        // Gentle 3D mouse-tilt parallax
+        this.smoothTilt.lerp(this.ndcMouse, 0.05);
+        this.points.rotation.y = this.smoothTilt.x * 0.16 + Math.sin(elapsed * 0.35) * 0.03;
+        this.points.rotation.x = -this.smoothTilt.y * 0.09;
+
+        const uniforms = this.points.material.uniforms;
+        uniforms.uTime.value = elapsed;
+        uniforms.uMouse.value.copy(this.smoothMouse);
+        uniforms.uVelocity.value.copy(this.mouseVelocity);
+
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    /* =========================================================================
+       5. HALFTONE TOP-TO-BOTTOM REVEAL & PERSONA-TO-PERSONA SWEEP RENDERER
+       ========================================================================= */
+    class HalftonePortraitRenderer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.currentKey = null;
+        this.prevKey = null;
+        this.progress = 0; // 0 -> 1 top-to-bottom reveal
+        this.isTransitioning = false;
+        this.transitionStart = 0;
+        this.transitionDuration = 850; // ms
+
+        // Offscreen mask buffer for clean halftone compositing
+        this.maskCanvas = document.createElement('canvas');
+        this.maskCtx = this.maskCanvas.getContext('2d');
+
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+      }
+
+      resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.w = window.innerWidth;
+        this.h = window.innerHeight;
+        this.canvas.width = Math.round(this.w * dpr);
+        this.canvas.height = Math.round(this.h * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        this.maskCanvas.width = this.w;
+        this.maskCanvas.height = this.h;
+
+        if (this.currentKey && !this.isTransitioning) {
+          this.drawStatic(this.currentKey);
+        }
+      }
+
+      revealPersona(newKey) {
+        this.prevKey = this.currentKey;
+        this.currentKey = newKey;
+        this.progress = 0;
+        this.isTransitioning = true;
+        this.transitionStart = performance.now();
+      }
+
+      clear() {
+        this.currentKey = null;
+        this.prevKey = null;
+        this.isTransitioning = false;
+        this.ctx.clearRect(0, 0, this.w, this.h);
+      }
+
+      _getPortraitRect(img) {
+        // Cover-fit centered horizontally, anchored neatly to bottom so shoulders sit flush
+        const aspect = img.width / img.height;
+        let drawH = this.h;
+        let drawW = drawH * aspect;
+        if (drawW < this.w * 0.82) {
+          drawW = this.w * 0.82;
+          drawH = drawW / aspect;
+        }
+        const x = (this.w - drawW) * 0.5;
+        const y = this.h - drawH;
+        return { x, y, w: drawW, h: drawH };
+      }
+
+      drawStatic(key) {
+        this.ctx.clearRect(0, 0, this.w, this.h);
+        const img = processedPortraits[key];
+        if (!img) return;
+        const r = this._getPortraitRect(img);
+        this.ctx.drawImage(img, r.x, r.y, r.w, r.h);
+      }
+
+      update(now) {
+        if (!this.currentKey) return;
+        if (!this.isTransitioning) return;
+
+        const rawT = Math.min(1, (now - this.transitionStart) / this.transitionDuration);
+        // Smooth cubic ease-out
+        this.progress = 1 - Math.pow(1 - rawT, 3);
+
+        this.ctx.clearRect(0, 0, this.w, this.h);
+
+        // 1. If switching persona-to-persona, draw previous persona underneath
+        if (this.prevKey && processedPortraits[this.prevKey]) {
+          const prevImg = processedPortraits[this.prevKey];
+          const pr = this._getPortraitRect(prevImg);
+          this.ctx.save();
+          this.ctx.globalAlpha = Math.max(0, 1 - this.progress * 1.15);
+          this.ctx.drawImage(prevImg, pr.x, pr.y, pr.w, pr.h);
+          this.ctx.restore();
+        }
+
+        // 2. Build top-to-bottom halftone sweep mask on offscreen canvas
+        const nextImg = processedPortraits[this.currentKey];
+        if (nextImg) {
+          const nr = this._getPortraitRect(nextImg);
+          const mCtx = this.maskCtx;
+          mCtx.clearRect(0, 0, this.w, this.h);
+          mCtx.globalCompositeOperation = 'source-over';
+          mCtx.drawImage(nextImg, nr.x, nr.y, nr.w, nr.h);
+
+          // Apply halftone dot-wave mask
+          mCtx.globalCompositeOperation = 'destination-in';
+          mCtx.fillStyle = '#ffffff';
+
+          const sweepY = this.progress * (this.h + 180) - 90;
+          const bandHeight = 170;
+          const cell = 14;
+
+          // Solid revealed area above the halftone band
+          const solidTop = Math.max(0, sweepY - bandHeight * 0.5);
+          if (solidTop > 0) {
+            mCtx.fillRect(0, 0, this.w, solidTop);
+          }
+
+          // Halftone dots inside the active sweep band
+          const startRow = Math.max(0, Math.floor(solidTop / cell));
+          const endRow = Math.min(Math.ceil(this.h / cell), Math.ceil((sweepY + bandHeight * 0.6) / cell));
+
+          mCtx.beginPath();
+          for (let row = startRow; row <= endRow; row++) {
+            const cy = row * cell + cell * 0.5;
+            const localT = 1 - (cy - solidTop) / bandHeight;
+            if (localT <= 0) continue;
+            const radius = Math.min(cell * 0.78, localT * cell * 0.85);
+            const offset = (row % 2) * (cell * 0.5);
+            for (let x = -cell; x < this.w + cell; x += cell) {
+              const cx = x + offset;
+              mCtx.moveTo(cx + radius, cy);
+              mCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+            }
+          }
+          mCtx.fill();
+          mCtx.globalCompositeOperation = 'source-over';
+
+          // Composite masked new portrait onto main canvas
+          this.ctx.drawImage(this.maskCanvas, 0, 0);
+        }
+
+        if (rawT >= 1) {
+          this.isTransitioning = false;
+          this.drawStatic(this.currentKey);
+        }
+      }
+    }
+
+    /* =========================================================================
+       6. CINEMATIC DUAL-LAYER RISING LIGHT-PARTICLE SYSTEM (60FPS)
+       ========================================================================= */
+    class RisingParticleSystem {
+      constructor(backCanvas, frontCanvas) {
+        this.backCanvas = backCanvas;
+        this.frontCanvas = frontCanvas;
+        this.backCtx = backCanvas.getContext('2d');
+        this.frontCtx = frontCanvas.getContext('2d');
+
+        this.totalCount = 115; // Lightweight & lush at 60fps (~86 back, ~29 front)
+        this.particles = [];
+        this.active = false;
+        this.globalOpacity = 0;
+        this.targetOpacity = 0;
+
+        // Current & target color/motion states for seamless RGB crossfading
+        this.currentPalette = this._clonePalette(PERSONA_CONFIG.king.particles);
+        this.targetPalette = this._clonePalette(PERSONA_CONFIG.king.particles);
+
+        // Mouse interaction state
+        this.mouse = { x: -9999, y: -9999, active: false };
+
+        this.resize();
+        this._initParticles();
+        this._bindEvents();
+      }
+
+      _clonePalette(p) {
+        return {
+          colors: p.colors.map((c) => [...c]),
+          core: [...p.core],
+          speedMin: p.speedMin,
+          speedMax: p.speedMax,
+          swayAmp: p.swayAmp,
+          swayFreq: p.swayFreq,
+          twinkleSpeed: p.twinkleSpeed,
+          flicker: p.flicker
+        };
+      }
+
+      resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.w = window.innerWidth;
+        this.h = window.innerHeight;
+
+        [this.backCanvas, this.frontCanvas].forEach((c) => {
+          c.width = Math.round(this.w * dpr);
+          c.height = Math.round(this.h * dpr);
+        });
+        this.backCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      _initParticles() {
+        this.particles = [];
+        for (let i = 0; i < this.totalCount; i++) {
+          // ~25% smaller, softer foreground bokeh motes; ~75% behind Mayank's cutout
+          const isFront = i >= Math.floor(this.totalCount * 0.75);
+          this.particles.push(this._createParticle(isFront, true));
+        }
+      }
+
+      _createParticle(isFront, randomY = false) {
+        return {
+          isFront,
+          x: Math.random() * this.w,
+          y: randomY ? Math.random() * this.h : this.h + 15 + Math.random() * 80,
+          vx: 0,
+          vy: 0,
+          // Front motes are smaller & softer so they add depth without obscuring face/UI
+          baseRadius: isFront ? (1.8 + Math.random() * 3.2) : (2.4 + Math.random() * 5.8),
+          speedFactor: 0.55 + Math.random() * 0.9,
+          colorIndex: Math.floor(Math.random() * 3),
+          phase: Math.random() * Math.PI * 2,
+          twinklePhase: Math.random() * Math.PI * 2,
+          alphaBase: isFront ? (0.28 + Math.random() * 0.34) : (0.45 + Math.random() * 0.5)
+        };
+      }
+
+      setPersona(personaKey) {
+        const cfg = PERSONA_CONFIG[personaKey];
+        if (!cfg) return;
+        this.targetPalette = this._clonePalette(cfg.particles);
+        // If fading in from Dots, snap colors immediately so there's no wrong-color flash
+        if (this.globalOpacity < 0.05) {
+          this.currentPalette = this._clonePalette(cfg.particles);
+        }
+        this.active = true;
+        this.targetOpacity = 1;
+      }
+
+      fadeOut() {
+        this.active = false;
+        this.targetOpacity = 0;
+      }
+
+      _bindEvents() {
+        window.addEventListener('resize', () => this.resize());
+        window.addEventListener('mousemove', (e) => {
+          this.mouse.x = e.clientX;
+          this.mouse.y = e.clientY;
+          this.mouse.active = true;
+        });
+        window.addEventListener('mouseleave', () => {
+          this.mouse.active = false;
+        });
+        window.addEventListener('touchmove', (e) => {
+          if (e.touches.length > 0) {
+            this.mouse.x = e.touches[0].clientX;
+            this.mouse.y = e.touches[0].clientY;
+            this.mouse.active = true;
+          }
+        }, { passive: true });
+        window.addEventListener('touchend', () => {
+          this.mouse.active = false;
+        });
+      }
+
+      _lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      updateAndDraw(dt, elapsedSec) {
+        // Smooth fade in / fade out
+        const fadeSpeed = this.targetOpacity > this.globalOpacity ? 2.4 : 3.2;
+        this.globalOpacity += (this.targetOpacity - this.globalOpacity) * Math.min(1, dt * fadeSpeed);
+
+        if (this.globalOpacity < 0.004 && this.targetOpacity === 0) {
+          this.globalOpacity = 0;
+          this.backCtx.clearRect(0, 0, this.w, this.h);
+          this.frontCtx.clearRect(0, 0, this.w, this.h);
+          return;
+        }
+
+        // Smoothly lerp RGB colors & motion parameters between personas
+        const lerpT = Math.min(1, dt * 3.8);
+        const cur = this.currentPalette;
+        const tgt = this.targetPalette;
+
+        for (let c = 0; c < 3; c++) {
+          for (let ch = 0; ch < 3; ch++) {
+            cur.colors[c][ch] = this._lerp(cur.colors[c][ch], tgt.colors[c][ch], lerpT);
+          }
+        }
+        for (let ch = 0; ch < 3; ch++) {
+          cur.core[ch] = this._lerp(cur.core[ch], tgt.core[ch], lerpT);
+        }
+        cur.speedMin = this._lerp(cur.speedMin, tgt.speedMin, lerpT);
+        cur.speedMax = this._lerp(cur.speedMax, tgt.speedMax, lerpT);
+        cur.swayAmp = this._lerp(cur.swayAmp, tgt.swayAmp, lerpT);
+        cur.swayFreq = this._lerp(cur.swayFreq, tgt.swayFreq, lerpT);
+        cur.twinkleSpeed = this._lerp(cur.twinkleSpeed, tgt.twinkleSpeed, lerpT);
+        cur.flicker = this._lerp(cur.flicker, tgt.flicker, lerpT);
+
+        // Clear both canvases & enable additive glowing blending
+        this.backCtx.clearRect(0, 0, this.w, this.h);
+        this.frontCtx.clearRect(0, 0, this.w, this.h);
+        this.backCtx.globalCompositeOperation = 'lighter';
+        this.frontCtx.globalCompositeOperation = 'lighter';
+
+        const coreR = Math.round(cur.core[0]);
+        const coreG = Math.round(cur.core[1]);
+        const coreB = Math.round(cur.core[2]);
+
+        for (let i = 0; i < this.particles.length; i++) {
+          const p = this.particles[i];
+
+          // Upward rising velocity
+          const baseSpeed = cur.speedMin + (cur.speedMax - cur.speedMin) * p.speedFactor;
+          const speedMult = p.isFront ? 0.72 : 1.0;
+          p.y -= baseSpeed * speedMult * dt;
+
+          // Organic horizontal sine sway
+          const sway = Math.sin(elapsedSec * cur.swayFreq + p.phase) * cur.swayAmp * dt;
+          p.x += sway + p.vx * dt;
+          p.y += p.vy * dt;
+
+          // Subtle mouse repulsion / gentle drift
+          if (this.mouse.active) {
+            const dx = p.x - this.mouse.x;
+            const dy = p.y - this.mouse.y;
+            const distSq = dx * dx + dy * dy;
+            const influenceR = 135;
+            if (distSq < influenceR * influenceR && distSq > 1) {
+              const dist = Math.sqrt(distSq);
+              const force = (1 - dist / influenceR) * 75;
+              p.vx += (dx / dist) * force * dt;
+              p.vy += (dy / dist) * force * dt;
+            }
+          }
+
+          // Smooth velocity damping
+          p.vx *= 0.94;
+          p.vy *= 0.94;
+
+          // Wrap seamlessly from top edge back to bottom edge
+          if (p.y < -30) {
+            p.y = this.h + 15 + Math.random() * 45;
+            p.x = Math.random() * this.w;
+            p.vx = 0;
+            p.vy = 0;
+          }
+          if (p.x < -30) p.x = this.w + 20;
+          if (p.x > this.w + 30) p.x = -20;
+
+          // Edge fade (smoothly fade in near bottom, fade out near top)
+          const bottomFade = Math.min(1, Math.max(0, (this.h - p.y) / (this.h * 0.14)));
+          const topFade = Math.min(1, Math.max(0, p.y / (this.h * 0.22)));
+          const edgeAlpha = bottomFade * topFade;
+
+          // Gentle twinkle + persona-specific ember flicker
+          const twinkle = 0.65 + 0.35 * Math.sin(elapsedSec * cur.twinkleSpeed + p.twinklePhase);
+          const emberFlicker = 1 - cur.flicker * (0.5 + 0.5 * Math.sin(elapsedSec * 14 + p.phase * 3.1));
+
+          const alpha = p.alphaBase * edgeAlpha * twinkle * emberFlicker * this.globalOpacity;
+          if (alpha <= 0.01) continue;
+
+          const rgb = cur.colors[p.colorIndex];
+          const r = Math.round(rgb[0]);
+          const g = Math.round(rgb[1]);
+          const b = Math.round(rgb[2]);
+
+          const ctx = p.isFront ? this.frontCtx : this.backCtx;
+          const glowRadius = p.baseRadius * (p.isFront ? 3.8 : 4.4);
+
+          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glowRadius);
+          grad.addColorStop(0, `rgba(${coreR}, ${coreG}, ${coreB}, ${Math.min(1, alpha * 1.15)})`);
+          grad.addColorStop(0.24, `rgba(${r}, ${g}, ${b}, ${alpha * 0.85})`);
+          grad.addColorStop(0.6, `rgba(${r}, ${g}, ${b}, ${alpha * 0.22})`);
+          grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, glowRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    /* =========================================================================
+       7. APPLICATION CONTROLLER & MAIN 60FPS LOOP
+       ========================================================================= */
+    const personaStage = document.getElementById('persona-stage');
+    const mayankText = document.getElementById('mayank-text');
+    const backToDotsBtn = document.getElementById('back-to-dots');
+    const personaButtons = Array.from(document.querySelectorAll('.persona-btn'));
+
+    const audioManager = new AudioFadeManager();
+    const dotPortrait = new WebGLDotPortrait(document.getElementById('webgl-canvas'));
+    const halftoneRenderer = new HalftonePortraitRenderer(document.getElementById('portrait-canvas'));
+    const particleSystem = new RisingParticleSystem(
+      document.getElementById('particles-back'),
+      document.getElementById('particles-front')
+    );
+
+    let activePersona = null;
+
+    function updateAudioUI(btn, isPlaying) {
+      const iconPause = btn.querySelector('.icon-pause');
+      const iconPlay = btn.querySelector('.icon-play');
+      const eqBars = btn.querySelector('.eq-bars');
+
+      if (isPlaying) {
+        iconPause.classList.remove('hidden');
+        iconPlay.classList.add('hidden');
+        eqBars.classList.add('playing');
+      } else {
+        iconPause.classList.add('hidden');
+        iconPlay.classList.remove('hidden');
+        eqBars.classList.remove('playing');
+      }
+    }
+
+    function activatePersona(key) {
+      if (activePersona === key) return;
+      activePersona = key;
+
+      const cfg = PERSONA_CONFIG[key];
+      mayankText.style.backgroundImage = cfg.textGradient;
+
+      personaStage.classList.add('active');
+      personaStage.setAttribute('aria-hidden', 'false');
+      backToDotsBtn.classList.add('visible');
+
+      // Update dock button states
+      personaButtons.forEach((btn) => {
+        const isCurrent = btn.dataset.persona === key;
+        btn.classList.toggle('active', isCurrent);
+        if (isCurrent) updateAudioUI(btn, true);
+      });
+
+      // Trigger halftone reveal, rising light particles, and audio crossfade
+      halftoneRenderer.revealPersona(key);
+      particleSystem.setPersona(key);
+      audioManager.playPersona(key);
+    }
+
+    function returnToDots() {
+      if (!activePersona) return;
+      activePersona = null;
+
+      personaStage.classList.remove('active');
+      personaStage.setAttribute('aria-hidden', 'true');
+      backToDotsBtn.classList.remove('visible');
+
+      personaButtons.forEach((btn) => btn.classList.remove('active'));
+
+      particleSystem.fadeOut();
+      audioManager.stopAll();
+
+      // Clear portrait canvas after stage fades out
+      setTimeout(() => {
+        if (!activePersona) {
+          halftoneRenderer.clear();
+        }
+      }, 480);
+    }
+
+    // Bind Persona Dock Buttons & In-Button Play/Pause Controls
+    personaButtons.forEach((btn) => {
+      const key = btn.dataset.persona;
+      const playPauseBtn = btn.querySelector('.play-pause-btn');
+
+      btn.addEventListener('click', (e) => {
+        if (playPauseBtn.contains(e.target)) return;
+        activatePersona(key);
+      });
+
+      const handleToggle = (e) => {
+        e.stopPropagation();
+        if (activePersona !== key) {
+          activatePersona(key);
+          return;
+        }
+        const nowPlaying = audioManager.togglePause();
+        updateAudioUI(btn, nowPlaying);
+      };
+
+      playPauseBtn.addEventListener('click', handleToggle);
+      playPauseBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleToggle(e);
+        }
+      });
+    });
+
+    backToDotsBtn.addEventListener('click', returnToDots);
+
+    // Initialize Assets & Start Animation Loop on Window Load
+    window.onload = async function () {
+      await loadAllPortraits();
+      dotPortrait.buildFromClay(clayFrontImage, claySideImage);
+
+      let lastTime = performance.now();
+      const startTime = lastTime;
+
+      function animate(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        const elapsedSec = (now - startTime) / 1000;
+        lastTime = now;
+
+        // 1. Render 78,000-dot WebGL portrait
+        dotPortrait.render();
+
+        // 2. Update halftone portrait sweep transition
+        halftoneRenderer.update(now);
+
+        // 3. Update & draw dual-layer rising light particles
+        particleSystem.updateAndDraw(dt, elapsedSec);
+
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
